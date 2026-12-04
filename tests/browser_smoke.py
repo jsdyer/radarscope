@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -21,15 +22,28 @@ def main():
         server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=temporary));threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
             with sync_playwright() as p:
-                browser=p.chromium.launch();page=browser.new_page(viewport={'width':1280,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"));page=browser.new_page(viewport={'width':1280,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/radarscope/');expect(page.locator('#status')).not_to_contain_text('Loading')
                 page.locator('#import-file').set_input_files({'name':'synthetic-browser-test.json','mimeType':'application/json','buffer':json.dumps(fixture).encode()});expect(page.locator('#status')).to_contain_text('LOCAL FILE')
-                assert page.locator('#traffic-stat').inner_text()=='1.000';assert page.locator('#ipv6-stat').inner_text()=='45.0%';assert page.locator('#outage-stat').inner_text()=='1'
+                assert page.locator('#traffic-stat').inner_text()=='100.0%';assert page.locator('#ipv6-stat').inner_text()=='45.0%';assert page.locator('#outage-stat').inner_text()=='1'
                 assert page.locator('#events .event').count()==1;assert page.locator('#events img').count()==0
                 page.locator('.countries input[value="US"]').check();assert page.locator('#traffic-chart svg').count()==1
                 assert page.locator('#traffic-chart path.series').count()==2
                 page.locator('#window').select_option('24');page.locator('#ip-country').select_option('GB');assert page.locator('#ipv6-value').inner_text()=='45.0%'
-                page.locator('#traffic-chart circle').first.focus();expect(page.locator('#chart-readout')).to_contain_text('Canada')
+                assert '100%' in page.locator('#traffic-chart svg').text_content()
+                assert 'each country' in page.locator('#traffic-chart .axis').inner_text()
+                slider=page.locator('#traffic-chart input')
+                slider.press('ArrowLeft')
+                expect(page.locator('#chart-readout')).to_contain_text('Canada 80.00% of peak')
+                expect(page.locator('#chart-readout')).to_contain_text('United States 80.00% of peak')
+                slider.press('ArrowLeft')
+                expect(page.locator('#chart-readout')).to_contain_text('Canada missing')
+                page.locator('#ip-chart input').press('Home')
+                expect(page.locator('#ip-readout')).to_contain_text('IPv6 40.00% of requests')
+                expect(page.locator('#ip-readout')).to_contain_text('2026-02-01 00:00:00 UTC')
+                expect(page.locator('#chart-readout')).to_contain_text('Canada missing')
+                page.locator('#traffic-chart svg').click(position={'x':46,'y':100})
+                expect(page.locator('#chart-readout')).to_contain_text('Canada 20.00% of peak')
                 page.locator('#outage-country').select_option('all');assert page.locator('#events .event').count()==2
                 page.locator('#outage-type').select_option('ANOMALY');assert page.locator('#events .event').count()==1
                 page.locator('#outage-query').fill('no match');assert page.locator('#outage-empty').is_visible()
@@ -37,7 +51,7 @@ def main():
                 for button,name in[('#traffic-csv','radarscope-traffic.csv'),('#ip-csv','radarscope-ip-shares.csv'),('#outage-csv','radarscope-outages.csv'),('#snapshot-json','radarscope-snapshot.json')]:
                     with page.expect_download() as info:page.locator(button).click()
                     assert info.value.suggested_filename==name
-                page.locator('#import-file').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{"schema":999}'});expect(page.locator('#import-status')).to_contain_text('Could not open file');assert page.locator('#traffic-stat').inner_text()=='1.000'
+                page.locator('#import-file').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':b'{"schema":999}'});expect(page.locator('#import-status')).to_contain_text('Could not open file');assert page.locator('#traffic-stat').inner_text()=='100.0%'
                 page.locator('#snapshot').select_option('archive/2026-02/synthetic-test.json');expect(page.locator('#status')).to_contain_text('ARCHIVED CAPTURE')
                 page.screenshot(path=str(screenshots/'desktop.png'),full_page=True)
                 page.set_viewport_size({'width':390,'height':844});assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth');page.screenshot(path=str(screenshots/'mobile.png'),full_page=True)

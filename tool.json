@@ -1,7 +1,7 @@
 {
   "id": "radarscope",
   "title": "Canadian Internet Traffic & Outage History",
-  "description": "Read Canadian internet traffic and disruption signals through Cloudflare Radar observations.",
+  "description": "Compare hourly web requests with each country’s busiest hour in Canada, the US and the UK. Explore IPv6 use and reported Canadian outages.",
   "category": "liminal-tools",
   "tags": [
     "internet",

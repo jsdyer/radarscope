@@ -3,7 +3,7 @@
 A static Canadian Internet observation desk at [coolcode.ca/radarscope/](https://coolcode.ca/radarscope/), built from saved Cloudflare Radar API captures.
 
 <!-- coolcode:guide -->
-Choose a dated capture to compare hourly traffic patterns and IPv4/IPv6 shares across Canada, the US and the UK. Use the provider outage check to investigate a specific Canadian network.
+Move the slider to compare an hour in Canada, the US and the UK. At 50% a country saw half its peak hourly request count. The second chart splits requests that hour between IPv4 and IPv6.
 <!-- /coolcode:guide -->
 
 [Check a Canadian ISP](https://coolcode.ca/outagescope/).
@@ -12,7 +12,7 @@ Choose a dated capture to compare hourly traffic patterns and IPv4/IPv6 shares a
 
 The source is **Cloudflare Radar**, an aggregate view of the traffic Cloudflare observes. It does not measure all Canadian Internet traffic, all ISPs, or everyone's connection quality. Traffic changes alone do not identify causes or prove outages.
 
-Three independent requests retrieve hourly HTTP traffic for `CA`, `US`, and `GB` over `7d`, with `normalization=MIN0_MAX`. Cloudflare defines this as a proportion of the maximum in that response, scaled 0–1. Because requests are separate, each country has its own maximum. Equal heights across countries are **not equal request counts**. Historical captures also have separate normalization windows: they preserve what was observed at collection time, rather than forming an absolute-volume trend. The display and exports retain the source normalization.
+Three independent requests retrieve hourly HTTP traffic for `CA`, `US`, and `GB` over `7d`, with `normalization=MIN0_MAX`. Cloudflare defines this as a proportion of the maximum in that response, scaled 0–1. Because requests are separate, each country has its own maximum. Equal heights across countries are **not equal request counts**. Historical captures also have separate normalization windows: they preserve what was observed at collection time, rather than forming an absolute-volume trend. The traffic axis and readout show this index multiplied by 100. The CSV retains the source index and appends the percentage. Shortening the view preserves the original scale. Tap either chart or move its slider with the arrow keys to read one hour in UTC.
 
 Separate `IP_VERSION` requests use `normalization=PERCENTAGE`. IPv4 and IPv6 are shares of observed HTTP requests at each time, not traffic totals, bandwidth or population adoption. Missing numeric values stay null. Missing hourly timestamps become explicit null gaps; neither chart lines nor calculations should invent zeros. Source timestamps are normalized to UTC.
 
