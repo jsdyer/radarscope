@@ -44,6 +44,15 @@ def main():
                 expect(page.locator('#chart-readout')).to_contain_text('Canada missing')
                 page.locator('#traffic-chart svg').click(position={'x':46,'y':100})
                 expect(page.locator('#chart-readout')).to_contain_text('Canada 20.00% of peak')
+                page.locator('#compare').click()
+                assert page.locator('#traffic-chart path.series').count()==3
+                expect(page.locator('#chart-readout')).to_contain_text('Canada 20.00% of peak')
+                page.locator('#hours button').filter(has_text='Canada low').click()
+                expect(page.locator('#chart-readout')).to_contain_text('Canada 20.00% of peak')
+                page.locator('#hours button').filter(has_text='Widest gap').click()
+                expect(page.locator('#chart-readout')).to_contain_text('United Kingdom 100.00% of peak')
+                page.locator('#compare').click()
+                assert page.locator('#traffic-chart path.series').count()==1
                 page.locator('#outage-country').select_option('all');assert page.locator('#events .event').count()==2
                 page.locator('#outage-type').select_option('ANOMALY');assert page.locator('#events .event').count()==1
                 page.locator('#outage-query').fill('no match');assert page.locator('#outage-empty').is_visible()

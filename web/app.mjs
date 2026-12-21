@@ -1,4 +1,4 @@
-import{COUNTRIES,COLORS,safeURL,validate,latestPair,trimSeries,chartSegments,filterOutages,trafficCSV,ipCSV,outageCSV,parseSnapshot}from'./model.mjs';
+import{trafficHighlights,COUNTRIES,COLORS,safeURL,validate,latestPair,trimSeries,chartSegments,filterOutages,trafficCSV,ipCSV,outageCSV,parseSnapshot}from'./model.mjs';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],NS='http://www.w3.org/2000/svg';let published=null,data=null,mode='published',visibleTraffic=[],visibleIP=null,visibleEvents=[],loadId=0;
 function text(tag,value,cls){const e=document.createElement(tag);e.textContent=value??'';if(cls)e.className=cls;return e;}
 function link(url,label){const a=text('a',label),safe=safeURL(url);if(safe){a.href=safe;a.target='_blank';a.rel='noopener noreferrer';}return a;}
@@ -9,14 +9,19 @@ function chart(target,series,{max=1,unit='index',title='Traffic'}={}){
   target.resize?.disconnect();
   target.replaceChildren();
   readout.textContent='';
+  const jumps=$('#hours');
+  if(!ip){jumps.replaceChildren();jumps.hidden=true;}
   if(!series.some(s=>s.values.some(v=>v!==null)))return false;
   const times=[...new Set(series.flatMap(s=>s.timestamps.map(Date.parse)))].sort((a,b)=>a-b);
   const xMin=times[0], xMax=times.at(-1);
   const values=series.map(s=>new Map(s.timestamps.map((t,i)=>[Date.parse(t),s.values[i]])));
   const axis=ip?'Share of this hour’s HTTP requests':'Hourly HTTP requests as a share of each country’s peak';
   const svg=svgEl('svg',{role:'img','aria-label':axis+'. Vertical scale from 0% to 100%. Time runs left to right in UTC. Gaps indicate missing data. Use the slider for hourly figures.'});
+  // Keep the chosen UTC hour through changes elsewhere on the page.
+  const retained=target.capture===data ? times.indexOf(target.selectedTime) : -1;
+  target.capture=data;
   const slider=document.createElement('input');
-  slider.type='range';slider.min=0;slider.max=times.length-1;slider.value=slider.max;
+  slider.type='range';slider.min=0;slider.max=times.length-1;slider.value=retained>=0?retained:slider.max;
   slider.setAttribute('aria-label',title+' · inspect an hour');
   const line=svgEl('line',{class:'cursor'});
   const dots=series.map(s=>svgEl('circle',{r:4,fill:s.color,stroke:'#12181f','stroke-width':1.5}));
@@ -25,6 +30,7 @@ function chart(target,series,{max=1,unit='index',title='Traffic'}={}){
   const position=t=>pad+(width-2*pad)*(xMax===xMin ? .5 : (t-xMin)/(xMax-xMin));
   function show(i){
     slider.value=i;
+    target.selectedTime=times[i];
     const t=times[i],x=position(t),labels=[utc(new Date(t).toISOString())];
     line.setAttribute('x1',x);line.setAttribute('x2',x);
     series.forEach((s,j)=>{
@@ -55,7 +61,8 @@ function chart(target,series,{max=1,unit='index',title='Traffic'}={}){
     const ticks=xMin===xMax?[xMin]:width<510?[xMin,xMax]:[xMin,(xMin+xMax)/2,xMax];
     for(const t of ticks){
       const anchor=xMin===xMax?'middle':t===xMin?'start':t===xMax?'end':'middle';
-      label(position(t),height-18,anchor,new Date(t).toISOString().slice(5,16).replace('T',' '));
+      const at=width<290&&xMin!==xMax?(t===xMin?6:width-6):position(t);
+      label(at,height-22,anchor,new Date(t).toISOString().slice(5,16).replace('T',' '));
     }
     label(width/2,height-1,'middle','Time (UTC)');
     for(const s of series){
@@ -80,6 +87,35 @@ function chart(target,series,{max=1,unit='index',title='Traffic'}={}){
   target.append(text('strong','↑ '+axis,'axis'),svg,slider);
   target.hidden=false;
   draw();
+  if(!ip){
+    const marks=trafficHighlights(series);
+    function jump(label,point,unit='%'){
+      const button=text('button',label);
+      button.type='button';
+      if (point){
+        const detail=(point.value*100).toFixed(1)+unit;
+        button.append(' ',text('strong',detail));
+        button.title=utc(new Date(point.time).toISOString());
+        button.addEventListener('click',()=>show(times.indexOf(point.time)));
+      } else {
+        button.disabled=true;
+      }
+      jumps.append(button);
+    }
+    const name=COUNTRIES[marks.country];
+    jump(name+' high',marks.high);
+    jump(name+' low',marks.low);
+    const checked=$$('.countries input:checked').length;
+    if(checked>1){
+      const gap=checked===series.length ? marks.gap : null;
+      jump(gap?'Widest gap':'No shared hours',gap,' pp');
+    }
+    const latest=text('button','Latest hour');
+    latest.type='button';
+    latest.onclick=()=>show(times.length-1);
+    jumps.append(latest);
+    jumps.hidden=false;
+  }
   target.resize=new ResizeObserver(draw);target.resize.observe(target);
   return true;
 }
@@ -87,7 +123,8 @@ function setTypeOptions(){const selected=$('#outage-type').value;$('#outage-type
 function render(){
   if(!data)return;const ready=data.status==='ready',hours=$('#window').value,countries=$$('.countries input:checked').map(i=>i.value);visibleTraffic=data.traffic.filter(s=>countries.includes(s.country)).map(s=>trimSeries(s,['values'],hours));const chosen=data.ip_versions.find(s=>s.country===$('#ip-country').value);visibleIP=chosen?trimSeries(chosen,['ipv4','ipv6'],hours):null;
   const ca=latestPair(data.traffic.find(s=>s.country==='CA')),v6=latestPair(data.ip_versions.find(s=>s.country==='CA'),'ipv6');$('#traffic-stat').textContent=ca?(ca.value*100).toFixed(1)+'%':'—';$('#traffic-time').textContent=ca?utc(ca.timestamp):'No source point available';$('#ipv6-stat').textContent=v6?v6.value.toFixed(1)+'%':'—';$('#ipv6-time').textContent=v6?utc(v6.timestamp):'No source point available';$('#outage-stat').textContent=ready?data.outages.filter(e=>e.countries.includes('CA')).length:'—';
-  const stale=ready&&(Date.now()-Date.parse(data.captured_at)>2*86400000);$('#status').classList.toggle('ready',ready);$('#status').textContent=ready?`${mode==='local'?'LOCAL FILE · ':mode==='archive'?'ARCHIVED CAPTURE · ':''}${stale?'OLDER CAPTURE · ':''}Captured ${utc(data.captured_at)}. ${mode==='local'?'Local file provenance has not been verified.':stale?'Follow the source links for newer conditions.':'Saved Cloudflare Radar observations; not a live measurement from this browser.'}`:'Awaiting the first Cloudflare Radar capture. No traffic values or outage events have been invented. You can open a saved Radar Scope JSON file below.';
+  const stale=ready&&(Date.now()-Date.parse(data.captured_at)>2*86400000);$('#status').classList.toggle('ready',ready);$('#status').textContent=ready?`${mode==='local'?'LOCAL FILE · ':mode==='archive'?'ARCHIVED CAPTURE · ':''}${stale?'OLDER CAPTURE · ':''}Captured ${utc(data.captured_at)}. ${mode==='local'?'Local file provenance has not been verified.':stale?'Follow the source links for newer conditions.':'Saved Cloudflare Radar data. Conditions may have changed.'}`:'Awaiting the first Cloudflare Radar capture. No traffic values or outage events have been invented. You can open a saved Radar Scope JSON file below.';
+  $('#compare').textContent=countries.length===3?'Canada only':'Compare all';
   const trafficPresent=chart($('#traffic-chart'),visibleTraffic.map(s=>({...s,name:COUNTRIES[s.country],color:COLORS[s.country]})),{title:'Traffic patterns'});$('#traffic-chart').hidden=!trafficPresent;$('#traffic-empty').hidden=trafficPresent;$('#traffic-empty').textContent=countries.length?'No measured traffic points are available for these countries in this saved window.':'Select at least one country to view its curve.';$('#traffic-csv').disabled=!visibleTraffic.some(s=>s.timestamps.length);$('#traffic-table').replaceChildren();for(const s of visibleTraffic)for(let i=Math.max(0,s.timestamps.length-48);i<s.timestamps.length;i++){const tr=document.createElement('tr');for(const value of[COUNTRIES[s.country],utc(s.timestamps[i]),s.values[i]===null?'Missing':(100*s.values[i]).toFixed(2)+'%',s.values[i]===null?'Missing':s.values[i].toFixed(4)])tr.append(text('td',value));$('#traffic-table').append(tr);}
   const ip4=latestPair(visibleIP,'ipv4'),ip6=latestPair(visibleIP,'ipv6');$('#ipv4-value').textContent=ip4?ip4.value.toFixed(1)+'%':'—';$('#ipv6-value').textContent=ip6?ip6.value.toFixed(1)+'%':'—';$('#ip-latest').textContent=ip4&&ip6&&ip4.timestamp===ip6.timestamp?utc(ip4.timestamp):'Latest nonmissing point for each protocol; timestamps may differ';const ipPresent=chart($('#ip-chart'),visibleIP?['ipv4','ipv6'].map(k=>({timestamps:visibleIP.timestamps,values:visibleIP[k],name:k.replace('ip','IP'),color:COLORS[k]})):[],{max:100,unit:'percent',title:'IP version shares'});$('#ip-chart').hidden=!ipPresent;$('#ip-empty').hidden=ipPresent;$('#ip-csv').disabled=!visibleIP?.timestamps.length;
   visibleEvents=filterOutages(data,{country:$('#outage-country').value,query:$('#outage-query').value,type:$('#outage-type').value});$('#event-count').textContent=ready?`${visibleEvents.length} matching ${visibleEvents.length===1?'event':'events'} in saved feed`:'No event capture available';$('#events').replaceChildren();for(const e of visibleEvents){const article=text('article','','event'),timing=document.createElement('div'),start=text('time',utc(e.start_at));start.dateTime=e.start_at;timing.append(start,text('span',e.end_at?'Ended '+utc(e.end_at):'End time not supplied','end'));const content=document.createElement('div');content.append(text('p',e.description||'No description supplied','event-title'));const tags=text('div','','tags');for(const t of[...e.countries.map(c=>COUNTRIES[c]||c),e.event_type,e.scope].filter(Boolean))tags.append(text('span',t,'tag'));content.append(tags);const details=[e.cause&&'Cause: '+e.cause,e.outage_type&&'Type: '+e.outage_type,e.asns.length&&'ASNs: '+e.asns.join(', ')].filter(Boolean);if(details.length)content.append(text('p',details.join(' · '),'metadata'));article.append(timing,content,link(e.source_url,'Source event ↗'));$('#events').append(article);}
@@ -96,6 +133,11 @@ function render(){
 }
 function download(name,body,type){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function restore(){if(!published)return;loadId++;data=published;mode='published';$('#snapshot').value='current';$('#import-status').textContent='Restored the latest published capture.';setTypeOptions();render();}
+$('#compare').addEventListener('click',()=>{
+  const all=$$('.countries input:checked').length===3;
+  for(const box of $$('.countries input'))box.checked=!all||box.value==='CA';
+  render();
+});
 for(const input of $$('.countries input'))input.addEventListener('change',render);for(const id of['window','ip-country','outage-query','outage-country','outage-type'])$('#'+id).addEventListener('input',render);$('#outage-filters').addEventListener('submit',e=>e.preventDefault());$('#reset-events').addEventListener('click',()=>{$('#outage-filters').reset();render();});$('#restore').addEventListener('click',restore);
 $('#traffic-csv').addEventListener('click',()=>download('radarscope-traffic.csv',trafficCSV(visibleTraffic,data.captured_at),'text/csv;charset=utf-8'));$('#ip-csv').addEventListener('click',()=>download('radarscope-ip-shares.csv',ipCSV(visibleIP,data.captured_at),'text/csv;charset=utf-8'));$('#outage-csv').addEventListener('click',()=>download('radarscope-outages.csv',outageCSV(visibleEvents,data.captured_at),'text/csv;charset=utf-8'));$('#snapshot-json').addEventListener('click',()=>download('radarscope-snapshot.json',JSON.stringify(data,null,2),'application/json'));
 $('#import-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;const request=++loadId;try{if(file.size>8_000_000)throw Error('Choose a JSON file smaller than 8 MB.');const candidate=parseSnapshot(await file.text());if(request!==loadId)return;data=candidate;mode='local';setTypeOptions();$('#import-status').textContent=`Opened ${file.name} locally. Nothing was uploaded.`;render();}catch(error){$('#import-status').textContent='Could not open file: '+error.message;}e.target.value='';});

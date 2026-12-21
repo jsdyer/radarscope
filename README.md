@@ -8,6 +8,10 @@ Move the slider to compare an hour in Canada, the US and the UK. At 50% a countr
 
 [Check a Canadian ISP](https://coolcode.ca/outagescope/).
 
+## Inspect an hour
+
+Select a Canadian statistic to jump to the related chart or event list. **Compare all** draws all three countries in one view. The high and low buttons move the cursor to the first displayed series with readings and use the selected period. When multiple series are present, **Widest gap** finds the largest difference in percentage points between the highest and lowest shares of their own peaks. All selected countries must have a reading at that UTC instant. Ties use the latest matching hour. Changing filters keeps the selected hour when it still appears in the chart. These differences describe timing relative to each country's own peak, not differences in total request counts.
+
 ## What the measurements mean
 
 The source is **Cloudflare Radar**, an aggregate view of the traffic Cloudflare observes. It does not measure all Canadian Internet traffic, all ISPs, or everyone's connection quality. Traffic changes alone do not identify causes or prove outages.

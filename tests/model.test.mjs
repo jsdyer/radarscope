@@ -12,3 +12,22 @@ test('CSV retains missing cells, units, source dates and neutralizes formula tex
 test('unsafe source links and malformed local snapshots are rejected',()=>{assert.equal(safeURL('javascript:alert(1)'),null);assert.equal(safeURL('https://secret@example.com'),null);assert.throws(()=>validate({...data,outages:[{...event,source_url:'javascript:alert(1)'}]}),/provenance/);assert.throws(()=>parseSnapshot('{"schema":999}'),/Radar Scope/);assert.equal(parseSnapshot(JSON.stringify({...data,status:'pending',captured_at:null,traffic:[],ip_versions:[],outages:[]})).status,'pending');});
 
 test('traffic CSV keeps the index and appends chart percentages with gaps',()=>{const lines=trafficCSV([traffic],data.captured_at).trim().split(/\r?\n/);assert.match(lines[0],/percent_of_country_peak"$/);assert.match(lines[1],/"0.2".*"20"$/);assert.match(lines[2],/""$/);});
+
+import {trafficHighlights} from '../web/model.mjs';
+test('traffic highlights match exact hours, preserve zeroes and skip missing points',()=>{
+  const us={country:'US',timestamps:['2026-01-31T19:00:00-05:00',times[2]],values:[0,.5]};
+  const gb={country:'GB',timestamps:times,values:[1,1,null,0]};
+  const pair=trafficHighlights([traffic,us]);
+  assert.equal(pair.high.time,Date.parse(times[3]));
+  assert.equal(pair.low.value,.2);
+  assert.equal(pair.gap.time,Date.parse(times[2]));
+  assert.equal(pair.gap.value.toFixed(2),'0.30');
+  assert.deepEqual(trafficHighlights([traffic,us,gb]).gap,{time:Date.parse(times[0]),value:1});
+  assert.equal(trafficHighlights([traffic]).gap,null);
+  assert.equal(trafficHighlights([]).high,null);
+  const empty={...gb,values:[null,null,null,null]};
+  assert.equal(trafficHighlights([empty,us]).country,'US');
+  assert.equal(trafficHighlights([us,empty]).gap,null);
+  const tie={...gb,values:[1,null,null,1]};
+  assert.equal(trafficHighlights([tie]).high.time,Date.parse(times[3]));
+});

@@ -35,3 +35,27 @@ export function trafficCSV(series,captured){return csv([['country','timestamp_ut
 export function ipCSV(series,captured){return csv([['country','timestamp_utc','ipv4_percent','ipv6_percent','normalization','source','captured_at'],...series.timestamps.map((t,i)=>[series.country,t,series.ipv4[i],series.ipv6[i],series.normalization,series.source_url||'https://radar.cloudflare.com/',captured])]);}
 export function outageCSV(events,captured){return csv([['event_id','start_utc','end_utc','countries','asns','event_type','description','scope','cause','outage_type','source','captured_at'],...events.map(e=>[e.id,e.start_at,e.end_at,e.countries.join(';'),e.asns.join(';'),e.event_type,e.description,e.scope,e.cause,e.outage_type,e.source_url,captured])]);}
 export function parseSnapshot(text){if(text.length>8_000_000)throw Error('Choose a JSON file smaller than 8 MB.');return validate(JSON.parse(text));}
+
+// Use UTC instants, not array offsets. Imported series may have different timelines.
+export function trafficHighlights(series) {
+  const active = series.filter(s => s.values.some(Number.isFinite));
+  const anchor = active[0];
+  const result = {country: anchor?.country, high: null, low: null, gap: null};
+  if (!anchor) return result;
+  const other = active.slice(1).map(s =>
+    new Map(s.timestamps.map((time, i) => [Date.parse(time), s.values[i]]))
+  );
+  for (const [i, value] of anchor.values.entries()) {
+    if (value == null) continue;
+    const time = Date.parse(anchor.timestamps[i]);
+    // Ties favour the latest hour.
+    if (!result.high || value >= result.high.value) result.high = {time, value};
+    if (!result.low || value <= result.low.value) result.low = {time, value};
+    if (!other.length || active.length !== series.length) continue;
+    const row = [value, ...other.map(values => values.get(time))];
+    if (row.some(v => !Number.isFinite(v))) continue;
+    const gap = Math.max(...row) - Math.min(...row);
+    if (!result.gap || gap >= result.gap.value) result.gap = {time, value:gap};
+  }
+  return result;
+}
