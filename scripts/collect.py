@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Daily bounded Cloudflare Radar collection; all tokens remain in the environment."""
 import argparse, hashlib, json, math, os, re, socket, ssl, time
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -210,20 +212,38 @@ def save(collected,root=ROOT):
     print(f'Saved 3 country series, {len(payload["outages"])} Canadian annotations and {len(history)} immutable snapshots')
     return payload
 
+def refresh_observatory(root=ROOT):
+    """Run reviewed, local, public-only code without any workflow credentials."""
+    try:
+        subprocess.run(
+            [sys.executable, '-I', str(root/'scripts/observatory/collect.py'),
+             '--output', str(root/'data/observatory'), '--radar-input', str(root/'data')],
+            timeout=150, check=True, env={'PATH': os.defpath}, cwd=root,
+        )
+    except (subprocess.SubprocessError, OSError) as error:
+        print('::warning::Observatory update failed (' + type(error).__name__ +
+              '). Check its last public capture. Continuing Radar Scope.')
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--if-missing',action='store_true');args=parser.parse_args()
     path=ROOT/'data/current.json';baseline=validate(json.loads(path.read_text())) if path.exists() else None
     # This reference can be refreshed even when cached traffic data suffices.
-    if os.environ.get('CLOUDFLARE_RADAR_API_TOKEN','').strip():
+    token=os.environ.get('CLOUDFLARE_RADAR_API_TOKEN','').strip()
+    if token:
         try:
             from directory import main as refresh_directory
             refresh_directory()
         except Exception as error:
             print('::warning::Radar bot directory update failed ('+type(error).__name__+'). Check Radar access and pagination. Keeping the last file.')
-    if args.if_missing and baseline and baseline['status']=='ready':print('Using saved Cloudflare snapshot');return
-    token=os.environ.get('CLOUDFLARE_RADAR_API_TOKEN','').strip()
+    if args.if_missing and baseline and baseline['status']=='ready':
+        if token:
+            refresh_observatory()
+        print('Using saved Cloudflare snapshot')
+        return
     if args.if_missing and not token and baseline and baseline['status']=='pending':print('No Actions token yet; retaining explicit pending state');return
     save(collect(token))
+    refresh_observatory()
 if __name__=='__main__':
     try:main()
     except (ValueError,RuntimeError,OSError) as exc:raise SystemExit(str(exc)) from None

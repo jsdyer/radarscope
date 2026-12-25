@@ -1,0 +1,9 @@
+{
+  "workflowDays": 7,
+  "monitorMinute": 37,
+  "cachePaths": [
+    "/carecompass/data/latest.json",
+    "/govtrackercensus/data/current.json"
+  ],
+  "networkCountries": ["CA", "US", "GB"]
+}
