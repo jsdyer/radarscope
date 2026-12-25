@@ -213,6 +213,13 @@ def save(collected,root=ROOT):
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--if-missing',action='store_true');args=parser.parse_args()
     path=ROOT/'data/current.json';baseline=validate(json.loads(path.read_text())) if path.exists() else None
+    # This reference can be refreshed even when cached traffic data suffices.
+    if os.environ.get('CLOUDFLARE_RADAR_API_TOKEN','').strip():
+        try:
+            from directory import main as refresh_directory
+            refresh_directory()
+        except Exception as error:
+            print('::warning::Radar bot directory update failed ('+type(error).__name__+'). Check Radar access and pagination. Keeping the last file.')
     if args.if_missing and baseline and baseline['status']=='ready':print('Using saved Cloudflare snapshot');return
     token=os.environ.get('CLOUDFLARE_RADAR_API_TOKEN','').strip()
     if args.if_missing and not token and baseline and baseline['status']=='pending':print('No Actions token yet; retaining explicit pending state');return
