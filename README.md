@@ -10,6 +10,8 @@ Move the slider to compare an hour in Canada, the US and the UK. At 50% a countr
 
 ## Inspect an hour
 
+The opening comparison shows the busiest observed hour for each country in the selected date range. Dates and times are UTC. Select a peak to compare all three curves at that instant. Missing readings stay blank on the chart and an unavailable country has a disabled button. A tied maximum uses the latest matching hour. The cards follow the time range and the loaded capture, including local files. They stay available when you hide a curve.
+
 Select a Canadian statistic to jump to the related chart or event list. **Compare all** draws all three countries in one view. The high and low buttons move the cursor to the first displayed series with readings and use the selected period. When multiple series are present, **Widest gap** finds the largest difference in percentage points between the highest and lowest shares of their own peaks. All selected countries must have a reading at that UTC instant. Ties use the latest matching hour. Changing filters keeps the selected hour when it still appears in the chart. These differences describe timing relative to each country's own peak, not differences in total request counts.
 
 ## What the measurements mean

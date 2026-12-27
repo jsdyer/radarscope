@@ -120,8 +120,53 @@ function chart(target,series,{max=1,unit='index',title='Traffic'}={}){
   return true;
 }
 function setTypeOptions(){const selected=$('#outage-type').value;$('#outage-type').replaceChildren(new Option('All event types','all'));for(const type of [...new Set(data.outages.map(e=>e.event_type).filter(Boolean))].sort())$('#outage-type').add(new Option(type,type));if([...$('#outage-type').options].some(o=>o.value===selected))$('#outage-type').value=selected;}
+// Show an answer before the visitor touches the chart. The peak buttons
+// use the time control but always include all available countries.
+function peakHours(hours){
+  const group=$('#peak-hours');
+  if(group.capture===data && group.hours===hours)return;
+  group.capture=data;
+  group.hours=hours;
+  const peaks=$('#peak-times');
+  peaks.replaceChildren();
+  const series=data.traffic.map(row=>trimSeries(row,['values'],hours));
+  const times=series.flatMap(row=>row.timestamps.map(Date.parse));
+  group.hidden=!series.some(row=>row.values.some(Number.isFinite));
+  if(group.hidden)return;
+  const day=t=>new Date(t).toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+  const first=day(Math.min(...times)),last=day(Math.max(...times));
+  $('#peak-range').textContent=(first===last?first:first+' – '+last)+' · UTC';
+  for(const [code,label] of [['CA','Canada'],['US','US'],['GB','UK']]){
+    const peak=trafficHighlights(series.filter(row=>row.country===code)).high;
+    const button=text('button','');
+    button.type='button';
+    button.className='peak-'+code;
+    button.append(text('span',label));
+    if(peak){
+      const when=new Date(peak.time);
+      button.append(text('strong',when.toISOString().slice(11,16)),
+        text('small',when.toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short'})+' ↓'));
+      button.setAttribute('aria-label',COUNTRIES[code]+' peak at '+utc(when.toISOString())+'. Compare this hour on the chart.');
+      button.setAttribute('data-coolcode-action','');
+      button.onclick=()=>{
+        for(const box of $$('.countries input'))box.checked=true;
+        const plot=$('#traffic-chart');
+        plot.capture=data;
+        plot.selectedTime=peak.time;
+        render();
+        plot.querySelector('input').focus({preventScroll:true});
+        plot.scrollIntoView({block:'start'});
+      };
+    }else{
+      button.disabled=true;
+      button.append(text('strong','—'),text('small','No data'));
+    }
+    peaks.append(button);
+  }
+}
 function render(){
   if(!data)return;const ready=data.status==='ready',hours=$('#window').value,countries=$$('.countries input:checked').map(i=>i.value);visibleTraffic=data.traffic.filter(s=>countries.includes(s.country)).map(s=>trimSeries(s,['values'],hours));const chosen=data.ip_versions.find(s=>s.country===$('#ip-country').value);visibleIP=chosen?trimSeries(chosen,['ipv4','ipv6'],hours):null;
+  peakHours(hours);
   const ca=latestPair(data.traffic.find(s=>s.country==='CA')),v6=latestPair(data.ip_versions.find(s=>s.country==='CA'),'ipv6');$('#traffic-stat').textContent=ca?(ca.value*100).toFixed(1)+'%':'—';$('#traffic-time').textContent=ca?utc(ca.timestamp):'No source point available';$('#ipv6-stat').textContent=v6?v6.value.toFixed(1)+'%':'—';$('#ipv6-time').textContent=v6?utc(v6.timestamp):'No source point available';$('#outage-stat').textContent=ready?data.outages.filter(e=>e.countries.includes('CA')).length:'—';
   const stale=ready&&(Date.now()-Date.parse(data.captured_at)>2*86400000);$('#status').classList.toggle('ready',ready);$('#status').textContent=ready?`${mode==='local'?'LOCAL FILE · ':mode==='archive'?'ARCHIVED CAPTURE · ':''}${stale?'OLDER CAPTURE · ':''}Captured ${utc(data.captured_at)}. ${mode==='local'?'Local file provenance has not been verified.':stale?'Follow the source links for newer conditions.':'Saved Cloudflare Radar data. Conditions may have changed.'}`:'Awaiting the first Cloudflare Radar capture. No traffic values or outage events have been invented. You can open a saved Radar Scope JSON file below.';
   $('#compare').textContent=countries.length===3?'Canada only':'Compare all';

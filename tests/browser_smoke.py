@@ -27,6 +27,17 @@ def main():
                 page.locator('#import-file').set_input_files({'name':'synthetic-browser-test.json','mimeType':'application/json','buffer':json.dumps(fixture).encode()});expect(page.locator('#status')).to_contain_text('LOCAL FILE')
                 assert page.locator('#traffic-stat').inner_text()=='100.0%';assert page.locator('#ipv6-stat').inner_text()=='45.0%';assert page.locator('#outage-stat').inner_text()=='1'
                 assert page.locator('#events .event').count()==1;assert page.locator('#events img').count()==0
+                assert page.locator('#traffic-chart path.series').count()==3
+                assert page.locator('#peak-times button strong').all_text_contents()==['03:00']*3
+                expect(page.locator('#peak-range')).to_contain_text('1 Feb 2026 · UTC')
+                page.locator('#compare').click()
+                assert page.locator('#traffic-chart path.series').count()==1
+                page.locator('#traffic-chart input').press('Home')
+                page.locator('#peak-times .peak-GB').click()
+                expect(page.locator('#chart-readout')).to_contain_text('2026-02-01 03:00:00 UTC')
+                expect(page.locator('#traffic-chart input')).to_be_focused()
+                assert page.locator('#traffic-chart path.series').count()==3
+                page.locator('#compare').click()
                 page.locator('.countries input[value="US"]').check();assert page.locator('#traffic-chart svg').count()==1
                 assert page.locator('#traffic-chart path.series').count()==2
                 page.locator('#window').select_option('24');page.locator('#ip-country').select_option('GB');assert page.locator('#ipv6-value').inner_text()=='45.0%'
